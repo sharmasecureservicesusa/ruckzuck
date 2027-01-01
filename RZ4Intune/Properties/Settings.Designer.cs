@@ -12,7 +12,7 @@ namespace RuckZuck_Tool.Properties {
     
     
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
-    [global::System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.VisualStudio.Editors.SettingsDesigner.SettingsSingleFileGenerator", "16.8.1.0")]
+    [global::System.CodeDom.Compiler.GeneratedCodeAttribute("Microsoft.VisualStudio.Editors.SettingsDesigner.SettingsSingleFileGenerator", "17.2.0.0")]
     internal sealed partial class Settings : global::System.Configuration.ApplicationSettingsBase {
         
         private static Settings defaultInstance = ((Settings)(global::System.Configuration.ApplicationSettingsBase.Synchronized(new Settings())));
@@ -74,7 +74,7 @@ namespace RuckZuck_Tool.Properties {
         [global::System.Configuration.ApplicationScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("https://graph.microsoft.com/beta/deviceAppManagement/mobileApps?$select=id,Displa" +
-            "yName,notes&$filter=startswith(notes,\'RZID:\')")]
+            "yName,notes&$filter=contains(notes,\'ShortName:\')")]
         public string RZGetExistingAppsURL {
             get {
                 return ((string)(this["RZGetExistingAppsURL"]));
@@ -185,7 +185,8 @@ namespace RuckZuck_Tool.Properties {
             "etString($body);\r\n    $headers = @{\r\n        \"x-ms-blob-type\" = \"BlockBlob\"\r\n   " +
             " };\r\n\r\n    if ($logRequestUris) { Write-Host $request; }\r\n    if ($logHeaders) {" +
             " WriteHeaders $headers; }\r\n\r\n    try {\r\n        $response = Invoke-WebRequest $u" +
-            "ri -Method Put -Headers $headers -Body $encodedBody;\r\n    }\r\n    catch {\r\n      " +
+            "ri -Method Put -Headers $headers -Body $encodedBody -UseBasicParsing;\r\n    }\r\n  " +
+            "  catch {\r\n      " +
             "  Write-Host -ForegroundColor Red $request;\r\n        Write-Host -ForegroundColor" +
             " Red $_.Exception.Message;\r\n        throw;\r\n    }\r\n\r\n}\r\n\r\n######################" +
             "##############################\r\n\r\nfunction FinalizeAzureStorageUpload($sasUri, $" +
@@ -575,78 +576,90 @@ namespace RuckZuck_Tool.Properties {
             "\n$azureStorageUploadChunkSizeInMb = 6l;\r\n\r\n$sleep = 30\r\n\r\n######################" +
             "##############################\r\n# Sample Win32 Application\r\n####################" +
             "################################\r\n# args0 = ShortName string\r\n# args1 = Token st" +
-            "ring\r\n# args2 = ExpireTime string\r\n# args3 = Username\r\n\r\nAdd-Type -AssemblyName " +
-            "System.Web\r\n#Check if nuget provider is installed...\r\nif (-NOT (Get-PackageProvi" +
-            "der nuget -ListAvailable -ea SilentlyContinue)) { Install-PackageProvider -Name " +
-            "\"Nuget\" -Force }\r\n\r\n#Install AzureAD Module if missing\r\ntry {\r\n    if ([version]" +
-            "(((Get-Module -ListAvailable AzureAD) | Sort-Object version)[-1]).Version -lt \"2" +
-            ".0.2.61\") { Install-Module AzureAD -Force -Confirm:$false }\r\n}\r\ncatch { Install-" +
-            "Module AzureAD -Force -Confirm:$false }\r\n\r\n$ShortName = $args[0]\r\n$global:authTo" +
-            "ken = @{ \"Content-Type\" = \"application/json\"; \"Authorization\" = \"Bearer $($args[" +
-            "1])\" ; \"ExpiresOn\" = [DateTimeOffset]::Parse($args[2]) }\r\n$Global:User = $args[3" +
-            "]\r\n#$global:authToken = Get-AuthToken -User $User\r\n$outFolder = \"$env:temp\\intun" +
-            "ewin\"\r\nif (-NOT (Test-Path $outFolder)) { New-Item -Path $outFolder -ItemType Di" +
-            "rectory }\r\n#Remove-Item $sourceFolder -Recurse -Force -ea SilentlyContinue\r\n#New" +
-            "-Item $sourceFolder -ItemType Directory -Force\r\n\r\n$url = Invoke-RestMethod -Uri " +
-            "\"https://ruckzuck.tools/rest/v2/geturl\"\r\n$rzSW = Invoke-RestMethod -Uri \"$($url)" +
-            "/rest/v2/getsoftwares?shortname=$([System.Web.HttpUtility]::UrlEncode($ShortName" +
-            "))\" \r\n\r\n#rzSW can have multiple InstallTypes\r\nif ($rzSW.count -gt 1) {\r\n    #tak" +
-            "e InstallType that matches the PreRequisites\r\n    $rzsw = $rzsw | ForEach-Object" +
-            " { if ($_.PSPreReq | Invoke-Expression) { $_ } }\r\n}\r\n\r\n$sourceFolder = \"$env:tem" +
-            "p\\$($rzSW.ContentID)\"\r\n$file = $rzSW.ShortName\r\n$rzSW.Files | ForEach-Object { \r" +
-            "\n    #Invoke-WebRequest -Uri $_.URL -OutFile \"$($sourceFolder)\\$($_.FileName)\"\r\n" +
-            "    $file = $_.FileName\r\n}\r\nif (-NOT (Test-Path $sourceFolder)) { New-Item -Path" +
-            " $sourceFolder -ItemType Directory }\r\nInvoke-WebRequest -Uri $rzSW.iconURL -OutF" +
-            "ile \"$($sourceFolder)\\logo.png\"\r\n\r\n#Download IntuneWinAppUtil\r\nif (-NOT (Test-Pa" +
-            "th \"$($env:temp)\\IntuneWinAppUtil.exe\")) {\r\n    Invoke-WebRequest -Uri \"https://" +
-            "raw.githubusercontent.com/microsoft/Microsoft-Win32-Content-Prep-Tool/master/Int" +
-            "uneWinAppUtil.exe\" -OutFile \"$($env:temp)\\IntuneWinAppUtil.exe\"\r\n}\r\n&\"$($env:tem" +
-            "p)\\IntuneWinAppUtil.exe\" -c $sourceFolder -s $file -o $outFolder -q\r\n\r\n$file = [" +
-            "io.path]::GetFileNameWithoutExtension($file)\r\n$SourceFile = \"$($outFolder)\\$($fi" +
-            "le).intunewin\"\r\n\r\n$img = [Convert]::ToBase64String((Invoke-WebRequest \"$($rzSW.i" +
-            "conURL)&size=128\").Content)\r\n#$img = [Convert]::ToBase64String($rzSW.Image)\r\n\r\n#" +
-            " Defining Intunewin32 detectionRules\r\n#$DetectionXML = Get-IntuneWinXML \"$Source" +
-            "File\" -fileName \"detection.xml\"\r\n$PowerShellScript = \"$($sourceFolder)\\detection" +
-            ".ps1\"\r\n$PowerShellRule = New-DetectionRule -PowerShell -ScriptFile \"$PowerShellS" +
-            "cript\" -enforceSignatureCheck $false -runAs32Bit $false\r\n#$RegistryRule = New-De" +
-            "tectionRule -Registry -RegistryKeyPath \"HKEY_LOCAL_MACHINE\\SOFTWARE\\App\" -Regist" +
-            "ryDetectionType exists -check32BitRegOn64System True\r\n# Creating Array for detec" +
-            "tion Rule\r\n$DetectionRule = @($PowerShellRule)\r\n$ReturnCodes = Get-DefaultReturn" +
-            "Codes\r\n\r\n$type = \'system\'\r\nif ($rzSW.PSDetection.contains(\'HKCU:\')) { $type = \'u" +
-            "ser\' }\r\n\r\n#requirements\r\n$bReq = [System.Text.Encoding]::UTF8.GetBytes((Get-Cont" +
-            "ent -Path \"$($sourceFolder)\\requirements.ps1\"))\r\n$reqScript = [System.Convert]::" +
-            "ToBase64String($bReq)\r\n$reqRule = @(@{\"@odata.type\"    = \"#microsoft.graph.win32" +
-            "LobAppPowerShellScriptRequirement\";\r\n        \"operator\"              = \"equal\";\r" +
-            "\n        \"detectionValue\"        = \"true\";\r\n        \"displayName\"           = \"r" +
-            "equirements\";\r\n        \"enforceSignatureCheck\" = $false;\r\n        \"runAs32Bit\"  " +
-            "          = $false;\r\n        \"runAsAccount\"          = $type;\r\n        \"scriptCo" +
-            "ntent\"         = $reqScript;\r\n        \"detectionType\"         = \"boolean\"\r\n    }" +
-            ")\r\n\r\n# Win32 Application Upload\r\nUpload-Win32Lob -SourceFile $SourceFile -displa" +
-            "yName ($rzSW.ShortName + \" \" + $rzSW.ProductVersion) -publisher $rzSW.Manufactur" +
-            "er `\r\n    -description $rzSW.Description -detectionRules $DetectionRule -returnC" +
-            "odes $ReturnCodes `\r\n    -installCmdLine \"powershell.exe -ExecutionPolicy Bypass" +
-            " .\\install.ps1\" `\r\n    -uninstallCmdLine \"powershell.exe -ExecutionPolicy Bypass" +
-            " .\\uninstall.ps1\" `\r\n    -installExperience $type `\r\n    -imageValue $img `\r\n   " +
-            " -requirementRules $reqRule `\r\n    -informationURL $rzSW.ProductURL `\r\n    -deve" +
-            "loper \"RuckZuck\" `\r\n    -notes \"RZID:$($rzSW.SWId)`nShortName:$($rzSW.ShortName)" +
-            "`nVersion:$($rzSW.ProductVersion)\" `\r\n    -displayVersion \"$($rzSW.ProductVersio" +
-            "n)\"\r\n\r\n####################################################")]
+            "ring\r\n# args2 = ExpireTime string\r\n# args3 = Username\r\n\r\n#Fix IE Error\r\n$keyPath" +
+            " = \'Registry::HKEY_LOCAL_MACHINE\\Software\\Policies\\Microsoft\\Internet Explorer\\M" +
+            "ain\'\r\nif (!(Test-Path $keyPath)) { New-Item $keyPath -Force | Out-Null }\r\nSet-It" +
+            "emProperty -Path $keyPath -Name \"DisableFirstRunCustomize\" -Value 1\r\n\r\n#The IE p" +
+            "arser is not available on current Windows builds, never let Invoke-WebRequest us" +
+            "e it.\r\n#Without this, Invoke-WebRequest prompts with \"Security Warning: Script Ex" +
+            "ecution Risk\" and the script stalls.\r\n$PSDefaultParameterValues[\'Invoke-WebReques" +
+            "t:UseBasicParsing\'] = $true\r\n\r\nAdd-Type " +
+            "-AssemblyName System.Web\r\n#Check if nuget provider is installed...\r\nif (-NOT (Ge" +
+            "t-PackageProvider nuget -ListAvailable -ea SilentlyContinue)) { Install-PackageP" +
+            "rovider -Name \"Nuget\" -Force }\r\n\r\n#Install AzureAD Module if missing\r\ntry {\r\n   " +
+            " if ([version](((Get-Module -ListAvailable AzureAD) | Sort-Object version)[-1])." +
+            "Version -lt \"2.0.2.61\") { Install-Module AzureAD -Force -Confirm:$false }\r\n}\r\nca" +
+            "tch { Install-Module AzureAD -Force -Confirm:$false }\r\n\r\n$ShortName = $args[0]\r\n" +
+            "$outFolder = \"$env:temp\\intunewin\"\r\nif (-NOT (Test-Path $outFolder)) { New-Item " +
+            "-Path $outFolder -ItemType Directory }\r\n#Remove-Item $sourceFolder -Recurse -For" +
+            "ce -ea SilentlyContinue\r\n#New-Item $sourceFolder -ItemType Directory -Force\r\n\r\n$" +
+            "url = Invoke-RestMethod -Uri \"https://ruckzuck.tools/rest/v2/geturl\"\r\n$rzSW = In" +
+            "voke-RestMethod -Uri \"$($url)/rest/v2/getsoftwares?shortname=$([System.Web.HttpU" +
+            "tility]::UrlEncode($ShortName))&apikey=$((Get-date).Ticks)\" \r\n\r\n#rzSW can have m" +
+            "ultiple InstallTypes\r\nif ($rzSW.count -gt 1) {\r\n    #take InstallType that match" +
+            "es the PreRequisites\r\n    $rzsw = $rzsw | ForEach-Object { if ($_.PSPreReq | Inv" +
+            "oke-Expression) { $_ } }\r\n}\r\n\r\n$sourceFolder = \"$env:temp\\$($rzSW.ContentID)\"\r\n" +
+            "if (-NOT (Test-Path $sourceFolder)) { New-Item -Path $sourceFolder -ItemType Dir" +
+            "ectory }\r\n\r\n$rzSW.Files | ForEach-Object {\r\n    $_.URL > \"$($sourceFolder)\\$($_." +
+            "FileName).url\"\r\n}\r\n\r\n#IntuneWinAppUtil needs a setup file that exists on disk. A" +
+            " file with an architecture\r\n#dependent URL resolves to \"<skip>\" on non matching " +
+            "hardware and is never downloaded,\r\n#so take the first file that is present inste" +
+            "ad of the last entry of the list.\r\n$file = ($rzSW.Files | Where-Object { Test-Pa" +
+            "th -LiteralPath \"$($sourceFolder)\\$($_.FileName)\" } | Select-Object -First 1).Fi" +
+            "leName\r\nif (-NOT $file) { $file = \"install.ps1\" }\r\n\r\nInvoke-WebRequest -Uri $rzS" +
+            "W.iconURL -OutFile \"$($sourceFolder)\\logo.png\" -UseBasicParsing\r\n$rzSW | Co" +
+            "nvertTo-Json > \"$($sourceFolder)\\package.json\"\r\n\r\n#README.md\r\n\"# $($rzSW.ShortNa" +
+            "me)\" > \"$($sourceFolder)\\README.md\"\r\n\"$($rzSW.Description)\" >> \"$($sourceFolder)" +
+            "\\README.md\"\r\n\"  \" >> \"$($sourceFolder)\\README.md\"\r\n\"ProductName: $($rzSW.Product" +
+            "Name)  \" >> \"$($sourceFolder)\\README.md\"\r\n\"Manufacturer: $($rzSW.Manufacturer)  " +
+            "\" >> \"$($sourceFolder)\\README.md\"\r\n\"Version: $($rzSW.ProductVersion)  \" >> \"$($s" +
+            "ourceFolder)\\README.md\"\r\n\"URL: $($rzSW.ProductURL)  \" >> \"$($sourceFolder)\\READM" +
+            "E.md\"\r\n\"  \" >> \"$($sourceFolder)\\README.md\"\r\n\"Install Command: ``powershell.exe " +
+            "-ExecutionPolicy Bypass .\\install.ps1``  \"  >> \"$($sourceFolder)\\README.md\"\r\n\"Un" +
+            "Install Command: ``powershell.exe -ExecutionPolicy Bypass .\\uninstall.ps1``  \"  " +
+            ">> \"$($sourceFolder)\\README.md\"\r\n\r\n$global:authToken = @{ \"Content-Type\" = \"appl" +
+            "ication/json\"; \"Authorization\" = \"Bearer $($args[1])\" ; \"ExpiresOn\" = [DateTimeO" +
+            "ffset]::Parse($args[2]) }\r\n$Global:User = $args[3]\r\n#$global:authToken = Get-Aut" +
+            "hToken -User $User\r\n\r\n#Download IntuneWinAppUtil\r\nif (-NOT (Test-Path \"$($env:te" +
+            "mp)\\IntuneWinAppUtil.exe\")) {\r\n    Invoke-WebRequest -Uri \"https://raw.githubuse" +
+            "rcontent.com/microsoft/Microsoft-Win32-Content-Prep-Tool/master/IntuneWinAppUtil" +
+            ".exe\" -OutFile \"$($env:temp)\\IntuneWinAppUtil.exe\" -UseBasicParsing\r\n}\r\n&\"$($env" +
+            ":temp)\\IntuneWinA" +
+            "ppUtil.exe\" -c $sourceFolder -s $file -o $outFolder -q\r\n\r\n$file = [io.path]::Get" +
+            "FileNameWithoutExtension($file)\r\n$SourceFile = \"$($outFolder)\\$($file).intunewin" +
+            "\"\r\n\r\n$img = [Convert]::ToBase64String((Invoke-WebRequest \"$($rzSW.iconURL)&size=" +
+            "128\" -UseBasicParsing).Content)\r\n#$img = [Convert]::ToBase64String($rzSW.Image)" +
+            "\r\n\r\n# Defining Int" +
+            "unewin32 detectionRules\r\n#$DetectionXML = Get-IntuneWinXML \"$SourceFile\" -fileNa" +
+            "me \"detection.xml\"\r\n$PowerShellScript = \"$($sourceFolder)\\detection.ps1\"\r\n$Power" +
+            "ShellRule = New-DetectionRule -PowerShell -ScriptFile \"$PowerShellScript\" -enfor" +
+            "ceSignatureCheck $false -runAs32Bit $false\r\n#$RegistryRule = New-DetectionRule -" +
+            "Registry -RegistryKeyPath \"HKEY_LOCAL_MACHINE\\SOFTWARE\\App\" -RegistryDetectionTy" +
+            "pe exists -check32BitRegOn64System True\r\n# Creating Array for detection Rule\r\n$D" +
+            "etectionRule = @($PowerShellRule)\r\n$ReturnCodes = Get-DefaultReturnCodes\r\n\r\n$typ" +
+            "e = \'system\'\r\nif ($rzSW.PSDetection.contains(\'HKCU:\')) { $type = \'user\' }\r\n\r\n#re" +
+            "quirements\r\n$bReq = [System.Text.Encoding]::UTF8.GetBytes((Get-Content -Path \"$(" +
+            "$sourceFolder)\\requirements.ps1\"))\r\n$reqScript = [System.Convert]::ToBase64Strin" +
+            "g($bReq)\r\n$reqRule = @(@{\"@odata.type\"    = \"#microsoft.graph.win32LobAppPowerSh" +
+            "ellScriptRequirement\";\r\n        \"operator\"              = \"equal\";\r\n        \"det" +
+            "ectionValue\"        = \"true\";\r\n        \"displayName\"           = \"requirements\";" +
+            "\r\n        \"enforceSignatureCheck\" = $false;\r\n        \"runAs32Bit\"            = $" +
+            "false;\r\n        \"runAsAccount\"          = $type;\r\n        \"scriptContent\"       " +
+            "  = $reqScript;\r\n        \"detectionType\"         = \"boolean\"\r\n    })\r\n\r\n#fix bla" +
+            "nk manufacturer    \r\nif (-NOT $rzSW.Manufacturer) { $rzSW.Manufacturer = $rzSW.S" +
+            "hortName }   \r\n\r\n# Win32 Application Upload\r\nUpload-Win32Lob -SourceFile $Source" +
+            "File -displayName ($rzSW.ShortName + \" \" + $rzSW.ProductVersion) -publisher $rzS" +
+            "W.Manufacturer `\r\n    -description $rzSW.Description -detectionRules $DetectionR" +
+            "ule -returnCodes $ReturnCodes `\r\n    -installCmdLine \"powershell.exe -ExecutionP" +
+            "olicy Bypass .\\install.ps1\" `\r\n    -uninstallCmdLine \"powershell.exe -ExecutionP" +
+            "olicy Bypass .\\uninstall.ps1\" `\r\n    -installExperience $type `\r\n    -imageValue" +
+            " $img `\r\n    -requirementRules $reqRule `\r\n    -informationURL $rzSW.ProductURL " +
+            "`\r\n    -developer \"RuckZuck\" `\r\n    -notes \"ShortName:$($rzSW.ShortName)`nVersio" +
+            "n:$($rzSW.ProductVersion)\" `\r\n    -displayVersion \"$($rzSW.ProductVersion)\"\r\n\r\n#" +
+            "###################################################")]
         public string RZCreateAppPS {
             get {
                 return ((string)(this["RZCreateAppPS"]));
-            }
-        }
-        
-        [global::System.Configuration.UserScopedSettingAttribute()]
-        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("<?xml version=\"1.0\" encoding=\"utf-16\"?>\r\n<ArrayOfString xmlns:xsi=\"http://www.w3." +
-            "org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" />")]
-        public global::System.Collections.Specialized.StringCollection UpdExlusion {
-            get {
-                return ((global::System.Collections.Specialized.StringCollection)(this["UpdExlusion"]));
-            }
-            set {
-                this["UpdExlusion"] = value;
             }
         }
         
@@ -656,6 +669,27 @@ namespace RuckZuck_Tool.Properties {
         public bool NoExit {
             get {
                 return ((bool)(this["NoExit"]));
+            }
+        }
+        
+        [global::System.Configuration.ApplicationScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        public string azurepipelines {
+            get {
+                return ((string)(this["azurepipelines"]));
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("<?xml version=\"1.0\" encoding=\"utf-16\"?>\r\n<ArrayOfString xmlns:xsd=\"http://www.w3." +
+            "org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" />")]
+        public global::System.Collections.Specialized.StringCollection UpdExlusion {
+            get {
+                return ((global::System.Collections.Specialized.StringCollection)(this["UpdExlusion"]));
+            }
+            set {
+                this["UpdExlusion"] = value;
             }
         }
     }

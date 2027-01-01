@@ -1,20 +1,18 @@
-﻿using System;
+﻿using RuckZuck.Base;
+using RZUpdate;
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Navigation;
-
-using System.Diagnostics;
-using System.Threading;
-using System.Globalization;
-using System.Threading.Tasks;
-using RZUpdate;
-using System.IO;
-using RuckZuck.Base;
 
 namespace RuckZuck_Tool
 {
@@ -25,7 +23,7 @@ namespace RuckZuck_Tool
     {
         public DownloadMonitor dm = new DownloadMonitor();
         public List<GetSoftware> lAllSoftware;
-        public List<DLTask> lDLTasks = new List<DLTask>();
+        //public List<DLTask> lDLTasks = new List<DLTask>();
         public List<AddSoftware> lSoftware = new List<AddSoftware>();
         public string sAuthToken;
         public System.Timers.Timer tSearch = new System.Timers.Timer(1000);
@@ -36,6 +34,7 @@ namespace RuckZuck_Tool
             tSearch.Elapsed += TSearch_Elapsed;
             tSearch.Enabled = false;
             tSearch.AutoReset = false;
+
         }
 
         public delegate void ChangedEventHandler(object sender, EventArgs e);
@@ -110,7 +109,8 @@ namespace RuckZuck_Tool
                                 oSW.ProgressDetails += OSW_ProgressDetails;
                                 oSW.downloadTask.AutoInstall = true;
 
-                                oSW.Download(false).ConfigureAwait(false); ;
+                                _ = oSW.DownloadAsync(false);
+
                                 dm.lDLTasks.Add(oSW.downloadTask);
 
                                 foreach (string sPreReq in oSW.SW.PreRequisites)
@@ -125,17 +125,22 @@ namespace RuckZuck_Tool
                                                 //oPreReq.Downloaded += OSW_Downloaded;
                                                 oPreReq.ProgressDetails += OSW_ProgressDetails;
                                                 oPreReq.downloadTask.AutoInstall = true;
-                                                oPreReq.Download(false).ConfigureAwait(false); ;
+
+                                                _ = oPreReq.DownloadAsync(false);
+
                                                 dm.lDLTasks.Add(oPreReq.downloadTask);
                                             }
                                         }
-
                                     }
-                                    catch { }
+                                    catch (Exception ex)
+                                    {
+                                        ex.Message.ToString();
+                                    }
 
                                 }
+                                
+                                dm.Show();
                             }
-                            dm.Show();
                         }
                         catch (Exception ex)
                         {
@@ -145,7 +150,7 @@ namespace RuckZuck_Tool
                 }
                 catch { }
                 OnSWUpdated(this, new EventArgs());
-
+                dm.RefreshData();
             }
         }
 
@@ -155,7 +160,8 @@ namespace RuckZuck_Tool
             try
             {
                 tSearch.Stop();
-                var badSW = RZRestAPIv2.GetCatalog("--new--");
+                List<GetSoftware> badSW = Task.Run(() => RZRestAPIv2.GetCatalogAsync("--new--")).Result;
+                //List <GetSoftware> badSW = RZRestAPIv2.GetCatalogAsync("--new--").Result ; 
                 tbSearch.Text = "";
 
                 //Mark all installed...
@@ -177,7 +183,7 @@ namespace RuckZuck_Tool
             Mouse.OverrideCursor = Cursors.Wait;
             try
             {
-                var oldSW = RZRestAPIv2.GetCatalog("--old--"); //.Distinct().Select(x => new GetSoftware() { Categories = x.Categories.ToList(), Description = x.Description, Downloads = x.Downloads, IconId = x.IconId, Image = x.Image, Manufacturer = x.Manufacturer, ProductName = x.ProductName, ProductURL = x.ProductURL, ProductVersion = x.ProductVersion, Quality = x.Quality, ShortName = x.ShortName, isInstalled = false }).ToList();
+                var oldSW = Task.Run(() => RZRestAPIv2.GetCatalogAsync("--old--")).Result; //.Distinct().Select(x => new GetSoftware() { Categories = x.Categories.ToList(), Description = x.Description, Downloads = x.Downloads, IconId = x.IconId, Image = x.Image, Manufacturer = x.Manufacturer, ProductName = x.ProductName, ProductURL = x.ProductURL, ProductVersion = x.ProductVersion, Quality = x.Quality, ShortName = x.ShortName, isInstalled = false }).ToList();
                 tbSearch.Text = "";
 
                 //Mark all installed...
@@ -245,7 +251,7 @@ namespace RuckZuck_Tool
 
                         //Get Icon if missing
                         if (oSW.SW.Image == null)
-                            oSW.SW.Image = RZRestAPIv2.GetIcon(oSW.SW.IconHash, "", 48);
+                            oSW.SW.Image = Task.Run(() => RZRestAPIv2.GetIconAsync(oSW.SW.IconHash, "", 48)).Result;
 
                         oExe.Icon = oSW.SW.Image;
                         oExe.Sources.Add(Properties.Resources.Source.Replace("RZRZRZ", oSW.SW.ShortName));
@@ -303,7 +309,7 @@ namespace RuckZuck_Tool
                                 //oSW.Downloaded += OSW_Downloaded;
                                 oSW.ProgressDetails += OSW_ProgressDetails;
                                 oSW.downloadTask.AutoInstall = false;
-                                oSW.Download(false).ConfigureAwait(false);
+                                _ = oSW.DownloadAsync(false);
                                 dm.lDLTasks.Add(oSW.downloadTask);
 
                             }
@@ -400,7 +406,7 @@ namespace RuckZuck_Tool
 
                                 if (oFeedBack.hasFeedback)
                                 {
-                                    RZRestAPIv2.Feedback(oSelectedItem.ProductName, oSelectedItem.ProductVersion, oSelectedItem.Manufacturer, oFeedBack.isWorking.ToString(), System.Reflection.Assembly.GetExecutingAssembly().GetName().Name, oFeedBack.tbFeedback.Text, RZRestAPIv2.CustomerID).ConfigureAwait(false); ;
+                                    RZRestAPIv2.FeedbackAsync(oSelectedItem.ProductName, oSelectedItem.ProductVersion, oSelectedItem.Manufacturer, oFeedBack.isWorking.ToString(), System.Reflection.Assembly.GetExecutingAssembly().GetName().Name, oFeedBack.tbFeedback.Text, RZRestAPIv2.CustomerID).ConfigureAwait(false); ;
                                 }
                             };
                             Dispatcher.Invoke(update);
@@ -489,12 +495,12 @@ namespace RuckZuck_Tool
         private void tbSearch_GotFocus(object sender, RoutedEventArgs e)
         {
             tSearch.Stop();
-            tbSearch.Foreground = new SolidColorBrush(Colors.Black);
-            if (tbSearch.Tag != null)
-                tbSearch.Text = "";
+            //tbSearch.Foreground = new SolidColorBrush(Colors.Black);
+            //if (tbSearch.Tag != null)
+            //    tbSearch.Text = "";
         }
 
-        private void tbSearch_KeyDown(object sender, KeyEventArgs e)
+        private void tbSearch_KeyUp(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.Return)
             {
@@ -516,13 +522,13 @@ namespace RuckZuck_Tool
             Mouse.OverrideCursor = Cursors.Wait;
             if (string.IsNullOrEmpty(tbSearch.Text))
             {
-                tbSearch.Foreground = new SolidColorBrush(Colors.LightGray);
-                tbSearch.Tag = "Search";
-                tbSearch.Text = "Search...";
+                //tbSearch.Foreground = new SolidColorBrush(Colors.LightGray);
+                //tbSearch.Tag = "Search";
+                //tbSearch.Text = "Search...";
             }
             else
             {
-                tbSearch.Foreground = new SolidColorBrush(Colors.Black);
+                //tbSearch.Foreground = new SolidColorBrush(Colors.Black);
                 tbSearch.Tag = null;
 
                 try
@@ -548,9 +554,9 @@ namespace RuckZuck_Tool
             Mouse.OverrideCursor = Cursors.Wait;
             if (string.IsNullOrEmpty(tbSearch.Text))
             {
-                tbSearch.Foreground = new SolidColorBrush(Colors.LightGray);
-                tbSearch.Tag = "Search";
-                tbSearch.Text = "Search...";
+                //tbSearch.Foreground = new SolidColorBrush(Colors.LightGray);
+                //tbSearch.Tag = "Search";
+                //tbSearch.Text = "Search...";
 
 
                 ListCollectionView lcv = new ListCollectionView(lAllSoftware.Distinct().OrderBy(t => t.ShortName).ThenByDescending(t => t.ProductVersion).ThenByDescending(t => t.ProductName).ToList());
@@ -571,8 +577,8 @@ namespace RuckZuck_Tool
             }
             else
             {
-                tbSearch.Foreground = new SolidColorBrush(Colors.Black);
-                tbSearch.Tag = null;
+                //tbSearch.Foreground = new SolidColorBrush(Colors.Black);
+                //tbSearch.Tag = null;
 
                 try
                 {
@@ -604,6 +610,7 @@ namespace RuckZuck_Tool
             Dispatcher.Invoke(update);
 
         }
+
         public class ShortNameToCategory : IValueConverter
         {
             public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
@@ -624,6 +631,22 @@ namespace RuckZuck_Tool
                 throw new NotImplementedException();
             }
         }
+
+        public class CutoffConverter : IValueConverter
+        {
+            public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            {
+                return ((int)value) > Cutoff;
+            }
+
+            public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            {
+                throw new NotImplementedException();
+            }
+
+            public int Cutoff { get; set; }
+        }
+
     }
 
 

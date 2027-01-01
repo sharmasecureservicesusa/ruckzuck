@@ -90,7 +90,7 @@ namespace RuckZuck_Tool
         internal string CM12SQLConnectionString = "";
         string SQLSWIDLookup = ";WITH XMLNAMESPACES ( DEFAULT 'http://schemas.microsoft.com/SystemCenterConfigurationManager/2009/AppMgmtDigest')   SELECT * FROM  ( SELECT  SDMPackageDigest.value('(/AppMgmtDigest/Application/DisplayInfo[1]/Info[1]/Title)[1]', 'nvarchar(MAX)') + ' ' + SDMPackageDigest.value('(/AppMgmtDigest/Application/SoftwareVersion)[1]', 'nvarchar(MAX)') + ' (' + SDMPackageDigest.value('(/AppMgmtDigest/Application/CustomId)[1]', 'nvarchar(MAX)') + ')' as [DisplayName],  SDMPackageDigest.value('(/AppMgmtDigest/Application/DisplayInfo[1]/Info[1]/Title)[1]', 'nvarchar(MAX)') as Name,  SDMPackageDigest.value('(/AppMgmtDigest/Application/SoftwareVersion)[1]', 'nvarchar(MAX)') as [Version],  SDMPackageDigest.value('(/AppMgmtDigest/Application/CustomId)[1]', 'nvarchar(MAX)') [SoftwareID], vCI.CI_ID   FROM v_ConfigurationItems as vCI WHERE CIType_ID = 10 and IsLatest = 1  ) as app WHERE SoftwareID = @SWID";
         //string SQLSRZIDLookup = ";WITH XMLNAMESPACES ( DEFAULT 'http://schemas.microsoft.com/SystemCenterConfigurationManager/2009/AppMgmtDigest')   SELECT * FROM  ( SELECT  SDMPackageDigest.value('(/AppMgmtDigest/Application/DisplayInfo[1]/Info[1]/Title)[1]', 'nvarchar(MAX)') + ' ' + SDMPackageDigest.value('(/AppMgmtDigest/Application/SoftwareVersion)[1]', 'nvarchar(MAX)') + ' (' + SDMPackageDigest.value('(/AppMgmtDigest/Application/CustomId)[1]', 'nvarchar(MAX)') + ')' as [DisplayName],  SDMPackageDigest.value('(/AppMgmtDigest/Application/DisplayInfo[1]/Info[1]/Title)[1]', 'nvarchar(MAX)') as Name,  SDMPackageDigest.value('(/AppMgmtDigest/Application/SoftwareVersion)[1]', 'nvarchar(MAX)') as [Version],  SDMPackageDigest.value('(/AppMgmtDigest/Application/CustomId)[1]', 'nvarchar(MAX)') [SoftwareID], RIGHT(SDMPackageDigest.value('(/AppMgmtDigest/Application/CustomId)[1]', 'nvarchar(MAX)'), LEN(SDMPackageDigest.value('(/AppMgmtDigest/Application/CustomId)[1]', 'nvarchar(MAX)')) - 2) AS RZID, vCI.CI_ID   FROM v_ConfigurationItems as vCI WHERE CIType_ID = 10 and IsLatest = 1  ) as app WHERE SoftwareID like 'RZ%' ORDER BY DisplayName";
-        string SQLSRZIDLookup = ";WITH XMLNAMESPACES ( DEFAULT 'http://schemas.microsoft.com/SystemCenterConfigurationManager/2009/AppMgmtDigest')   SELECT RZID, Shortname, Bootstrap, [Version] FROM  ( SELECT  SDMPackageDigest.value('(/AppMgmtDigest/Application/SoftwareVersion)[1]', 'nvarchar(MAX)') as [Version], SDMPackageDigest.value('(/AppMgmtDigest/Application/CustomProperties/Property[@Name=\"Bootstrap\"]/@Value)[1]', 'nvarchar(MAX)') [Bootstrap], SDMPackageDigest.value('(/AppMgmtDigest/Application/CustomProperties/Property[@Name=\"Shortname\"]/@Value)[1]', 'nvarchar(MAX)') [Shortname],  RIGHT(SDMPackageDigest.value('(/AppMgmtDigest/Application/CustomProperties/Property[@Name=\"SWID\"]/@Value)[1]', 'nvarchar(MAX)'), LEN(SDMPackageDigest.value('(/AppMgmtDigest/Application/CustomProperties/Property[@Name=\"SWID\"]/@Value)[1]', 'nvarchar(MAX)')) - 2) AS RZID, vCI.CI_ID FROM v_ConfigurationItems as vCI WHERE CIType_ID = 10 and IsLatest = 1 and LEN(SDMPackageDigest.value('(/AppMgmtDigest/Application/CustomId)[1]', 'nvarchar(MAX)')) > 2  ) as app WHERE RZID is not null";
+        string SQLSRZIDLookup = ";WITH XMLNAMESPACES ( DEFAULT 'http://schemas.microsoft.com/SystemCenterConfigurationManager/2009/AppMgmtDigest')   SELECT Shortname, Bootstrap, [Version] FROM  ( SELECT  SDMPackageDigest.value('(/AppMgmtDigest/Application/SoftwareVersion)[1]', 'nvarchar(MAX)') as [Version], SDMPackageDigest.value('(/AppMgmtDigest/Application/CustomProperties/Property[@Name=\"Bootstrap\"]/@Value)[1]', 'nvarchar(MAX)') [Bootstrap], SDMPackageDigest.value('(/AppMgmtDigest/Application/CustomProperties/Property[@Name=\"Shortname\"]/@Value)[1]', 'nvarchar(MAX)') [Shortname],  vCI.CI_ID FROM v_ConfigurationItems as vCI WHERE CIType_ID = 10 and IsLatest = 1 and LEN(SDMPackageDigest.value('(/AppMgmtDigest/Application/CustomId)[1]', 'nvarchar(MAX)')) > 2  ) as app WHERE ShortName is not null";
         internal string NewAppSecurityScopeName = Properties.Settings.Default.CMSecurityScope;
         List<string> AppOSRequirements = new List<string>();
         string GlobalConditionName = "";
@@ -115,10 +115,10 @@ namespace RuckZuck_Tool
             return Convert.ToBase64String(time.Concat(key).ToArray());
         }
 
-        private List<GetSoftware> GetRZSoftware(string ProdName, string ProdVersion, string Manufacturer)
+        private async Task<List<GetSoftware>> GetRZSoftware(string ProdName, string ProdVersion, string Manufacturer)
         {
             List<GetSoftware> oResult = new List<GetSoftware>();
-            oResult.AddRange(RZRestAPIv2.GetCatalog().Where(t => t.ProductName == ProdName && t.Manufacturer == Manufacturer && t.ProductVersion == ProdVersion));
+            oResult.AddRange((await RZRestAPIv2.GetCatalogAsync()).Where(t => t.ProductName == ProdName && t.Manufacturer == Manufacturer && t.ProductVersion == ProdVersion));
 
             return oResult;
         }
@@ -349,7 +349,7 @@ namespace RuckZuck_Tool
                     try
                     {
                         SQLRZ oRes = new SQLRZ();
-                        oRes.RZID = long.Parse(sqlReader["RZID"] as string);
+                        //oRes.RZID = long.Parse(sqlReader["RZID"] as string);
                         oRes.Shortname = sqlReader["Shortname"] as string;
 
                         bool bBootstrap = false;
@@ -364,7 +364,7 @@ namespace RuckZuck_Tool
                         oRes.Version = sqlReader["Version"] as string;
 
 #if DEBUG
-                        System.IO.File.AppendAllLines(Environment.ExpandEnvironmentVariables("%TEMP%\\RZDebug.txt"), new string[] { DateTime.Now.ToString() + ";R4;" + "SW found: ", oRes.RZID.ToString(), oRes.Shortname, oRes.Version, oRes.Bootstrap.ToString() });
+                        System.IO.File.AppendAllLines(Environment.ExpandEnvironmentVariables("%TEMP%\\RZDebug.txt"), new string[] { DateTime.Now.ToString() + ";R4;" + "SW found: ", oRes.Shortname, oRes.Version, oRes.Bootstrap.ToString() });
 #endif
 
                         lResult.Add(oRes);
@@ -946,11 +946,26 @@ namespace RuckZuck_Tool
 
             downloadTask.Installing = true;
 
-            var lSW = GetRZSoftware(PkgName, PkgVersion, Manufacturer);
+            var tRZSW = GetRZSoftware(PkgName, PkgVersion, Manufacturer);
+            List<GetSoftware> lSW = (tRZSW.GetAwaiter()).GetResult();
 
             foreach (var SW in lSW)
             {
-                string SWID = "RZ" + SW.SWId.ToString();
+                string SWID = "";
+                if (SW.SWId == 0)
+                {
+                    //Fix SWID
+                    if (SW.ModifyDate != null)
+                    {
+                        long timeStamp = ((DateTime)SW.ModifyDate).Ticks >> 23;
+                        SWID = "RZ" + timeStamp.ToString();
+                    }
+
+                }
+                else
+                {
+                    SWID = "RZ" + SW.SWId.ToString();
+                }
 
                 //Get existing App...
                 var oWMIApp = getApplicationFromSWID(SWID);
@@ -1036,7 +1051,7 @@ namespace RuckZuck_Tool
                     {
                         bool bPreReq = false;
 
-                        foreach (var oIT in RZRestAPIv2.GetSoftwares(SW.ProductName, SW.ProductVersion, SW.Manufacturer))
+                        foreach (var oIT in RZRestAPIv2.GetSoftwares(SW.ProductName, SW.ProductVersion, SW.Manufacturer, RZRestAPIv2.CustomerID))
                         {
                             try
                             {
@@ -1062,7 +1077,7 @@ namespace RuckZuck_Tool
                                 //Listener.WriteLine(SW.Shortname, "Downloading File(s)...");
                                 if (!Bootstrap)
                                 {
-                                    bDownloadStatus = oUpd.Download(true, oDir.FullName).Result;
+                                    bDownloadStatus = oUpd.DownloadAsync(true, oDir.FullName).Result;
 
                                     //DL Failed!
                                     if (!bDownloadStatus)
@@ -1379,7 +1394,7 @@ namespace RuckZuck_Tool
                             try
                             {
                                 //Create Device Collection
-                                oCollection = createDeviceCollection(Properties.Settings.Default.CollPrefix_DRI ?? "DRI_" + SW.ShortName + " " + SW.ProductVersion, LimitingDeviceCollectionID);
+                                oCollection = createDeviceCollection(Properties.Settings.Default.CollPrefix_DRI + SW.ShortName + " " + SW.ProductVersion, LimitingDeviceCollectionID);
                                 oCollection["RefreshType"].ObjectValue = CollectionRefreshType.None;
                                 oCollection["Comment"].ObjectValue = SWID;
                                 oCollection.Put();
@@ -1571,7 +1586,7 @@ namespace RuckZuck_Tool
 
         public class SQLRZ
         {
-            public long RZID { get; set; }
+            //public long RZID { get; set; }
             public string Shortname { get; set; }
             public bool Bootstrap { get; set; }
             public string Version { get; set; }
@@ -1597,6 +1612,7 @@ namespace RuckZuck_Tool
         public List<AddSoftware> SWUpdates { get; set; }
 
         internal CMAPI oCM12 = new CMAPI();
+
         public void Scan()
         {
             //Disable SSL/TLS Errors
@@ -1639,7 +1655,7 @@ namespace RuckZuck_Tool
             }
             RZScan oSCAN = new RZScan(false, false);
             Console.WriteLine("Connecting RuckZuck Repository...");
-            oSCAN.GetSWRepository().Wait();
+            oSCAN.GetSWRepositoryAsync(new CancellationTokenSource(30000).Token).GetAwaiter().GetResult();
             Console.WriteLine(oSCAN.SoftwareRepository.Count.ToString() + " Items in Repsoitory");
             Console.WriteLine("Checking current Applications...");
 
@@ -1647,7 +1663,7 @@ namespace RuckZuck_Tool
 
             Console.WriteLine(oSCAN.InstalledSoftware.Count.ToString() + " Applications detected");
             Console.WriteLine("Checking for Updates...");
-            oSCAN.CheckUpdates(null).Wait();
+            oSCAN.CheckUpdatesAsync(null).Wait();
             Console.WriteLine(oSCAN.NewSoftwareVersions.Count.ToString() + " Updates detected.");
             SWUpdates = oSCAN.NewSoftwareVersions;
         }
@@ -1753,6 +1769,9 @@ namespace RZUpdate
                 ProgressDetails(downloadTask, EventArgs.Empty);
                 return false;
             }
+
+            await Task.CompletedTask;
+
             return true;
         }
 
@@ -1827,13 +1846,16 @@ namespace RZUpdate
             //Downloaded(downloadTask, EventArgs.Empty);
             ProgressDetails(downloadTask, EventArgs.Empty);
             //OnSWUpdated(this, new EventArgs());
+
+            await Task.CompletedTask;
+
             return true;
         }
 
-        public string GetDLPath()
+        public async Task<string> GetDLPath()
         {
             string sSourcePath = RuckZuck_Tool.Properties.Settings.Default.CMContentSourceUNC;
-            var lSW = RZRestAPIv2.GetCatalog().Where(t => t.ProductName == SW.ProductName && t.Manufacturer == SW.Manufacturer && t.ProductVersion == SW.ProductVersion);
+            var lSW = (await RZRestAPIv2.GetCatalogAsync()).Where(t => t.ProductName == SW.ProductName && t.Manufacturer == SW.Manufacturer && t.ProductVersion == SW.ProductVersion);
 
             string sDir = Path.Combine(sSourcePath, SW.ProductName + " " + SW.ProductVersion + " " + SW.Architecture + "_" + lSW.First().SWId);
             DirectoryInfo oDir = new DirectoryInfo(Path.Combine(sSourcePath, SW.ProductName + " " + SW.ProductVersion + " " + SW.Architecture + "_" + lSW.First().SWId));
@@ -1878,17 +1900,13 @@ namespace RuckZuck.Base
                 System.IO.File.AppendAllLines(Environment.ExpandEnvironmentVariables("%TEMP%\\RZDebug.txt"), new string[] { DateTime.Now.ToString() + ";S0;" + "Repository Items: ", SoftwareRepository.Count().ToString() });
 #endif
 
-                foreach (CMAPI.SQLRZ SQLRZ in lIDs)
+                foreach (CMAPI.SQLRZ RZSW in lIDs)
                 {
                     try
                     {
-                        if (SoftwareRepository.Count(t => t.SWId == SQLRZ.RZID) == 0)
+                        if (SoftwareRepository.Count(t => t.ShortName == RZSW.Shortname) != 0)
                         {
-                            //File.AppendAllLines(Environment.ExpandEnvironmentVariables("%TEMP%\\dbg.txt"), new string[] { "not match, IconId:" + SQLRZ.RZID.ToString() });
-
-                            var oSW = SoftwareRepository.FirstOrDefault(t => t.ShortName == SQLRZ.Shortname);
-
-                            if (oSW != null)
+                            foreach (var oSW in SoftwareRepository.Where(t => t.ShortName == RZSW.Shortname))
                             {
                                 AddSoftware oNew = new AddSoftware()
                                 {
@@ -1897,58 +1915,94 @@ namespace RuckZuck.Base
                                     Manufacturer = oSW.Manufacturer,
                                     ShortName = oSW.ShortName,
                                     Description = oSW.Description,
-                                    SWId = oSW.SWId,
+                                    //SWId = oSW.SWId,
                                     IconHash = oSW.IconHash,
-                                    MSIProductID = SQLRZ.Version
+                                    MSIProductID = RZSW.Version
                                 };
 
-                                if (SQLRZ.Bootstrap)
+                                if (RZSW.Bootstrap)
                                     oNew.Author = "BootstrapTrue";
                                 else
                                     oNew.Author = "BootstrapFalse";
 
-#if DEBUG
-                                System.IO.File.AppendAllLines(Environment.ExpandEnvironmentVariables("%TEMP%\\RZDebug.txt"), new string[] { DateTime.Now.ToString() + ";S1;" + "New SWVersion: ", oNew.ProductName, oNew.ProductVersion, oNew.MSIProductID });
-#endif
-                                NewSoftwareVersions.Add(oNew);
-                            }
-                        }
-                        else
-                        {
-                            try
-                            {
-                                var oSW = SoftwareRepository.FirstOrDefault(t => t.SWId == SQLRZ.RZID);
-                                if (oSW != null)
+                                if (oSW.ProductVersion != RZSW.Version)
                                 {
-                                    try
-                                    {
-                                        AddSoftware oExisting = new AddSoftware()
-                                        {
-                                            ProductName = oSW.ProductName,
-                                            ProductVersion = oSW.ProductVersion,
-                                            Manufacturer = oSW.Manufacturer,
-                                            ShortName = oSW.ShortName,
-                                            Description = oSW.Description,
-                                            IconHash = oSW.IconHash,
-                                            SWId = oSW.SWId
-                                        };
-
-                                        if (SQLRZ.Bootstrap)
-                                            oExisting.Author = "BootstrapTrue";
-                                        else
-                                            oExisting.Author = "BootstrapFalse";
-
-#if DEBUG
-                                        System.IO.File.AppendAllLines(Environment.ExpandEnvironmentVariables("%TEMP%\\RZDebug.txt"), new string[] { DateTime.Now.ToString() + ";S2;" + "Installed SWVersion: ", oExisting.ProductName, oExisting.ProductVersion });
-#endif
-                                        InstalledSoftware.Add(oExisting);
-                                    }
-                                    catch { }
+                                    NewSoftwareVersions.Add(oNew);
                                 }
-
+                                else
+                                {
+                                    InstalledSoftware.Add(oNew);
+                                }
                             }
-                            catch { }
                         }
+
+//                        if (SoftwareRepository.Count(t => t.SWId == SQLRZ.RZID) == 0)
+//                        {
+//                            //File.AppendAllLines(Environment.ExpandEnvironmentVariables("%TEMP%\\dbg.txt"), new string[] { "not match, IconId:" + SQLRZ.RZID.ToString() });
+
+//                            var oSW = SoftwareRepository.FirstOrDefault(t => t.ShortName == SQLRZ.Shortname);
+
+//                            if (oSW != null)
+//                            {
+//                                AddSoftware oNew = new AddSoftware()
+//                                {
+//                                    ProductName = oSW.ProductName,
+//                                    ProductVersion = oSW.ProductVersion,
+//                                    Manufacturer = oSW.Manufacturer,
+//                                    ShortName = oSW.ShortName,
+//                                    Description = oSW.Description,
+//                                    SWId = oSW.SWId,
+//                                    IconHash = oSW.IconHash,
+//                                    MSIProductID = SQLRZ.Version
+//                                };
+
+//                                if (SQLRZ.Bootstrap)
+//                                    oNew.Author = "BootstrapTrue";
+//                                else
+//                                    oNew.Author = "BootstrapFalse";
+
+//#if DEBUG
+//                                System.IO.File.AppendAllLines(Environment.ExpandEnvironmentVariables("%TEMP%\\RZDebug.txt"), new string[] { DateTime.Now.ToString() + ";S1;" + "New SWVersion: ", oNew.ProductName, oNew.ProductVersion, oNew.MSIProductID });
+//#endif
+//                                NewSoftwareVersions.Add(oNew);
+//                            }
+//                        }
+//                        else
+//                        {
+//                            try
+//                            {
+//                                var oSW = SoftwareRepository.FirstOrDefault(t => t.SWId == SQLRZ.RZID);
+//                                if (oSW != null)
+//                                {
+//                                    try
+//                                    {
+//                                        AddSoftware oExisting = new AddSoftware()
+//                                        {
+//                                            ProductName = oSW.ProductName,
+//                                            ProductVersion = oSW.ProductVersion,
+//                                            Manufacturer = oSW.Manufacturer,
+//                                            ShortName = oSW.ShortName,
+//                                            Description = oSW.Description,
+//                                            IconHash = oSW.IconHash,
+//                                            SWId = oSW.SWId
+//                                        };
+
+//                                        if (SQLRZ.Bootstrap)
+//                                            oExisting.Author = "BootstrapTrue";
+//                                        else
+//                                            oExisting.Author = "BootstrapFalse";
+
+//#if DEBUG
+//                                        System.IO.File.AppendAllLines(Environment.ExpandEnvironmentVariables("%TEMP%\\RZDebug.txt"), new string[] { DateTime.Now.ToString() + ";S2;" + "Installed SWVersion: ", oExisting.ProductName, oExisting.ProductVersion });
+//#endif
+//                                        InstalledSoftware.Add(oExisting);
+//                                    }
+//                                    catch { }
+//                                }
+
+//                            }
+//                            catch { }
+//                        }
                     }
                     catch (Exception ex)
                     {

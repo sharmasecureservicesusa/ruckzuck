@@ -1,6 +1,20 @@
-﻿using System;
+﻿using RuckZuck.Base;
+using RZUpdate;
+using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Management.Automation;
+using System.Management.Automation.Runspaces;
+using System.Net;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -8,21 +22,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
-
-using System.IO;
-using System.Reflection;
-using System.Globalization;
-using System.Diagnostics;
-
-using System.Management.Automation.Runspaces;
-using System.Management.Automation;
-using System.Collections.ObjectModel;
-using System.Threading;
-using System.Net;
-using RZUpdate;
-using System.Security.Cryptography;
-using System.Text;
-using RuckZuck.Base;
 
 namespace RuckZuck_Tool
 {
@@ -45,6 +44,11 @@ namespace RuckZuck_Tool
         {
             DateTime dstart = DateTime.Now;
             InitializeComponent();
+
+            List<string> lSponsors = Properties.Settings.Default.SponsorUrl.Cast<string>().ToList().OrderBy(a => Guid.NewGuid()).ToList();
+            Img1.Source = new BitmapImage(new Uri(lSponsors[0]));
+            Img2.Source = new BitmapImage(new Uri(lSponsors[1]));
+            Img3.Source = new BitmapImage(new Uri(lSponsors[2]));
 
             CommandArgs.AddRange(Environment.GetCommandLineArgs());
             CommandArgs.RemoveAt(0);
@@ -84,7 +88,7 @@ namespace RuckZuck_Tool
                 cbRZCache.IsChecked = !Properties.Settings.Default.DisableBroadcast;
             }
 
-            tbSVC.Text = RZRestAPIv2.sURL;
+            tbSVC.Text = Task.Run(() => RZRestAPIv2.sURL).Result;
 
             if (string.IsNullOrEmpty(RZRestAPIv2.CustomerID))
             {
@@ -146,7 +150,8 @@ namespace RuckZuck_Tool
             oSCAN.OnInstalledSWAdded += OSCAN_OnInstalledSWAdded;
             oSCAN.bCheckUpdates = true;
 
-            oSCAN.GetSWRepository().ConfigureAwait(false);
+            var ct = new CancellationTokenSource(30000).Token;
+            _ = oSCAN.GetSWRepositoryAsync(ct); //.ConfigureAwait(false);
 
             //oSCAN.tRegCheck.Start();
 
@@ -356,7 +361,8 @@ namespace RuckZuck_Tool
                 {
                     try
                     {
-                        oSCAN.GetSWRepository().Wait(2000);
+                        var cts = new CancellationTokenSource(15000).Token;
+                        _ = oSCAN.GetSWRepositoryAsync(cts);
                     }
                     catch { }
                 }
@@ -378,12 +384,12 @@ namespace RuckZuck_Tool
                                     //Check if SW is already installed
                                     if (lSoftware.FirstOrDefault(t => t.ProductName == oSW.ProductName && t.ProductVersion == oSW.ProductVersion) != null)
                                     {
-                                        GetSoftware oNew = new GetSoftware() { Categories = new List<string> { sCAT }, Description = oSW.Description, Downloads = oSW.Downloads, SWId = oSW.SWId, Manufacturer = oSW.Manufacturer, ProductName = oSW.ProductName, ProductURL = oSW.ProductURL, ProductVersion = oSW.ProductVersion, ShortName = oSW.ShortName, IconHash = oSW.IconHash, isInstalled = true };
+                                        GetSoftware oNew = new GetSoftware() { Categories = new List<string> { sCAT }, Description = oSW.Description, Downloads = oSW.Downloads, SWId = oSW.SWId, Manufacturer = oSW.Manufacturer, ProductName = oSW.ProductName, ProductURL = oSW.ProductURL, ProductVersion = oSW.ProductVersion, ShortName = oSW.ShortName, IconHash = oSW.IconHash, isInstalled = true, ModifyDate = oSW.ModifyDate };
                                         oDBCat.Add(oNew);
                                     }
                                     else
                                     {
-                                        GetSoftware oNew = new GetSoftware() { Categories = new List<string> { sCAT }, Description = oSW.Description, Downloads = oSW.Downloads, SWId = oSW.SWId, Manufacturer = oSW.Manufacturer, ProductName = oSW.ProductName, ProductURL = oSW.ProductURL, ProductVersion = oSW.ProductVersion, ShortName = oSW.ShortName, IconHash = oSW.IconHash, isInstalled = false };
+                                        GetSoftware oNew = new GetSoftware() { Categories = new List<string> { sCAT }, Description = oSW.Description, Downloads = oSW.Downloads, SWId = oSW.SWId, Manufacturer = oSW.Manufacturer, ProductName = oSW.ProductName, ProductURL = oSW.ProductURL, ProductVersion = oSW.ProductVersion, ShortName = oSW.ShortName, IconHash = oSW.IconHash, isInstalled = false, ModifyDate = oSW.ModifyDate };
                                         oDBCat.Add(oNew);
                                     }
                                 }
@@ -395,11 +401,11 @@ namespace RuckZuck_Tool
                             //Check if SW is already installed
                             if (lSoftware.FirstOrDefault(t => t.ProductName == oSW.ProductName && t.ProductVersion == oSW.ProductVersion) != null)
                             {
-                                oDBCat.Add(new GetSoftware() { Categories = oSW.Categories, Description = oSW.Description, Downloads = oSW.Downloads, SWId = oSW.SWId, Manufacturer = oSW.Manufacturer, ProductName = oSW.ProductName, ProductURL = oSW.ProductURL, ProductVersion = oSW.ProductVersion, ShortName = oSW.ShortName, IconHash = oSW.IconHash, isInstalled = true });
+                                oDBCat.Add(new GetSoftware() { Categories = oSW.Categories, Description = oSW.Description, Downloads = oSW.Downloads, SWId = oSW.SWId, Manufacturer = oSW.Manufacturer, ProductName = oSW.ProductName, ProductURL = oSW.ProductURL, ProductVersion = oSW.ProductVersion, ShortName = oSW.ShortName, IconHash = oSW.IconHash, isInstalled = true, ModifyDate = oSW.ModifyDate });
                             }
                             else
                             {
-                                oDBCat.Add(new GetSoftware() { Categories = oSW.Categories, Description = oSW.Description, Downloads = oSW.Downloads, SWId = oSW.SWId, Manufacturer = oSW.Manufacturer, ProductName = oSW.ProductName, ProductURL = oSW.ProductURL, ProductVersion = oSW.ProductVersion, ShortName = oSW.ShortName, IconHash = oSW.IconHash, isInstalled = false });
+                                oDBCat.Add(new GetSoftware() { Categories = oSW.Categories, Description = oSW.Description, Downloads = oSW.Downloads, SWId = oSW.SWId, Manufacturer = oSW.Manufacturer, ProductName = oSW.ProductName, ProductURL = oSW.ProductURL, ProductVersion = oSW.ProductVersion, ShortName = oSW.ShortName, IconHash = oSW.IconHash, isInstalled = false, ModifyDate = oSW.ModifyDate });
                             }
                         }
                     }
@@ -507,7 +513,7 @@ namespace RuckZuck_Tool
 
         void oInstPanel_onEdit(object sender, EventArgs e)
         {
-            AnonymousDelegate update = delegate ()
+            AnonymousDelegate update = async delegate ()
             {
                 try
                 {
@@ -528,7 +534,7 @@ namespace RuckZuck_Tool
                         //get Icon
                         if (oSW.SW != null)
                         {
-                            oSW.SW.Image = RZRestAPIv2.GetIcon(oSW.SW.IconHash);
+                            oSW.SW.Image = await RZRestAPIv2.GetIconAsync(oSW.SW.IconHash);
 
                             oNewPanel.OpenXML(oSW.SW);
                         }
@@ -551,7 +557,7 @@ namespace RuckZuck_Tool
 
                         oNewPanel.OpenXML(oSW.SW);
 
-
+                        tabNewSWSMI.Tag = tabWizard.SelectedItem;
                         tabWizard.SelectedItem = tabNewSWSMI;
                     }
                 }
@@ -560,12 +566,12 @@ namespace RuckZuck_Tool
             Dispatcher.Invoke(update);
         }
 
-        private async void OSCAN_OnInstalledSWAdded(object sender, EventArgs e)
+        private void OSCAN_OnInstalledSWAdded(object sender, EventArgs e)
         {
-            await oSCAN.CheckUpdatesAsync(new List<AddSoftware>() { ((AddSoftware)sender) });
+            _ = oSCAN.CheckUpdatesAsync(new List<AddSoftware>() { ((AddSoftware)sender) });
         }
 
-        private async void OSCAN_OnSWRepoLoaded(object sender, EventArgs e)
+        private void OSCAN_OnSWRepoLoaded(object sender, EventArgs e)
         {
             try
             {
@@ -577,7 +583,7 @@ namespace RuckZuck_Tool
                 Dispatcher.Invoke(update);
 
                 oSCAN.bCheckUpdates = true;
-                await oSCAN.SWScanAsync();
+                _ = oSCAN.SWScanAsync();
             }
             catch { }
         }
@@ -638,6 +644,8 @@ namespace RuckZuck_Tool
                 catch { }
             }
 
+            lNewVersion = lNewVersion.OrderBy(t => t.ShortName).ToList();
+
             AnonymousDelegate update = delegate ()
             {
                 Mouse.OverrideCursor = null;
@@ -689,7 +697,7 @@ namespace RuckZuck_Tool
                     List<GetSoftware> lServer = new List<GetSoftware>();
                     if (oInstPanel.lvSW.ItemsSource == null)
                     {
-                        lServer = RZRestAPIv2.GetCatalog().OrderBy(t => t.ShortName).ThenByDescending(t => t.ProductVersion).ThenByDescending(t => t.ProductName).ToList();
+                        lServer = (Task.Run(() => RZRestAPIv2.GetCatalogAsync())).Result.OrderBy(t => t.ShortName).ThenByDescending(t => t.ProductVersion).ThenByDescending(t => t.ProductName).ToList();
                     }
                     else
                     {
@@ -697,7 +705,7 @@ namespace RuckZuck_Tool
                     }
 
                     if (lServer == null)
-                        lServer = RZRestAPIv2.GetCatalog().OrderBy(t => t.ShortName).ThenByDescending(t => t.ProductVersion).ThenByDescending(t => t.ProductName).ToList();
+                        lServer = (Task.Run(() => RZRestAPIv2.GetCatalogAsync())).Result.OrderBy(t => t.ShortName).ThenByDescending(t => t.ProductVersion).ThenByDescending(t => t.ProductName).ToList();
 
                     if (Keyboard.Modifiers == ModifierKeys.Shift)
                     {
@@ -745,14 +753,14 @@ namespace RuckZuck_Tool
             {
                 try
                 {
-                    
+
                     if (value.GetType() == typeof(GetSoftware))
                     {
                         GetSoftware oSW = (GetSoftware)value;
                         return oSW.Categories[0];
                     }
                 }
-                catch(Exception ex)
+                catch (Exception ex)
                 {
                     ex.Message.ToString();
                 }
@@ -765,6 +773,11 @@ namespace RuckZuck_Tool
             {
                 throw new NotImplementedException();
             }
+        }
+
+        private void Window_Loaded(object sender, RoutedEventArgs e)
+        {
+
         }
     }
 }

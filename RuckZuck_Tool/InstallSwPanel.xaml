@@ -13,13 +13,36 @@
         </Grid.RowDefinitions>
         <DockPanel Grid.Row="0" Margin="5,0,0,0">
             <StackPanel Orientation="Horizontal" >
-                <TextBox x:Name="tbSearch" DockPanel.Dock="Right" Height="24" Width="150" Text="Search..." Foreground="#FFAEACAC" Tag="Search" GotFocus="tbSearch_GotFocus" LostFocus="tbSearch_LostFocus" KeyDown="tbSearch_KeyDown"/>
+                <TextBox x:Name="tbSearch" DockPanel.Dock="Right" Height="24" Width="150" Foreground="Black" Tag="Search" GotFocus="tbSearch_GotFocus" LostFocus="tbSearch_LostFocus" KeyUp="tbSearch_KeyUp">
+                    <TextBox.Style>
+                        <Style TargetType="TextBox" xmlns:sys="clr-namespace:System;assembly=mscorlib">
+                            <Style.Resources>
+                                <VisualBrush x:Key="CueBannerBrush" AlignmentX="Left" AlignmentY="Center" Stretch="None">
+                                    <VisualBrush.Visual>
+                                        <Label Content="Search..." Foreground="LightGray" />
+                                    </VisualBrush.Visual>
+                                </VisualBrush>
+                            </Style.Resources>
+                            <Style.Triggers>
+                                <Trigger Property="Text" Value="{x:Static sys:String.Empty}">
+                                    <Setter Property="Background" Value="{StaticResource CueBannerBrush}" />
+                                </Trigger>
+                                <Trigger Property="Text" Value="{x:Null}">
+                                    <Setter Property="Background" Value="{StaticResource CueBannerBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter Property="Background" Value="White" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBox.Style>
+                </TextBox>
                 <Image Width="24" Height="24" Source="Images/Search_24.png" Margin="1,0,0,0" />
             </StackPanel>
             <StackPanel x:Name="spSupport" Orientation="Horizontal" HorizontalAlignment="Right" Background="{x:Null}" ClipToBounds="True">
                 <ToolBar IsTabStop="True" ToolBarTray.IsLocked="True" Background="{x:Null}" AllowDrop="True" Margin="0,0,-15,0" >
                     <Menu Background="{x:Null}" >
-                        <MenuItem Header="Favorites ">
+                        <MenuItem Header="Support ">
                             <MenuItem.Icon>
                                 <Image Source="Images/Star.ico" />
                             </MenuItem.Icon>
@@ -38,23 +61,24 @@
                 </ToolBar>
             </StackPanel>
         </DockPanel>
-        <ListView Name="lvSW" Grid.Row="1" SelectionChanged="lvSW_SelectionChanged">
+        <ListView Name="lvSW" Grid.Row="1" SelectionChanged="lvSW_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListView.ItemTemplate>
                 <DataTemplate>
                     <DockPanel>
-                        <DockPanel DockPanel.Dock="Left">
+                        <DockPanel DockPanel.Dock="Left" >
                             <TextBlock>
-                                <Hyperlink NavigateUri="{Binding ProductURL}" RequestNavigate="Hyperlink_RequestNavigate" OverridesDefaultStyle="True" TextDecorations="">
+                                <Hyperlink NavigateUri="{Binding ProductURL}" RequestNavigate="Hyperlink_RequestNavigate" OverridesDefaultStyle="True">
                                     <Image Height="32" Width="32" ToolTip="{Binding ProductName}" Source="{Binding IconURL, IsAsync=True, Mode=OneTime, UpdateSourceTrigger=PropertyChanged}" >
                                     </Image>
                                 </Hyperlink>
                             </TextBlock>
                         </DockPanel>
                         <DockPanel DockPanel.Dock="Right" Margin="5,0,0,0">
-                            <DockPanel DockPanel.Dock="Top">
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding ShortName}" FontWeight="Bold"/>
+                            <DockPanel DockPanel.Dock="Top" >
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding ModifyDate, StringFormat=yyyy-MM-dd}" FontSize="9" x:Name="Age" ToolTip="Date of last Update in the RuckZuck repository. Please report missing updates." />
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding ShortName}" FontWeight="Bold"/>
                             </DockPanel>
-                            <DockPanel DockPanel.Dock="Top" MaxWidth="500">
+                            <DockPanel DockPanel.Dock="Top" HorizontalAlignment="Left"  >
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding Description}" TextWrapping="Wrap"/>
                             </DockPanel>
                             <DockPanel DockPanel.Dock="Top">
@@ -69,6 +93,22 @@
                             </DockPanel>
                         </DockPanel>
                     </DockPanel>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Path=Age}" Value="0">
+                            <Setter TargetName="Age" Property="Foreground" Value="#FF003AFF" />
+                            <Setter TargetName="Age" Property="FontWeight" Value="Bold" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Path=Age}" Value="1">
+                            <Setter TargetName="Age" Property="Foreground" Value="#FF4502D4" />
+                            <Setter TargetName="Age" Property="FontWeight" Value="Bold" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Path=Age}" Value="2">
+                            <Setter TargetName="Age" Property="Foreground" Value="#FF4502D4" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Path=Age}" Value="3">
+                            <Setter TargetName="Age" Property="Foreground" Value="#FF4502D4" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
                 </DataTemplate>
             </ListView.ItemTemplate>
             <ListBox.ItemContainerStyle>
@@ -78,6 +118,7 @@
                             <Setter Property="Background" Value="#4C5DC92A" />
                         </DataTrigger>
                     </Style.Triggers>
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                 </Style>
             </ListBox.ItemContainerStyle>
             <ListView.GroupStyle>
@@ -164,3 +205,5 @@
         </DockPanel>
     </Grid>
 </UserControl>
+
+

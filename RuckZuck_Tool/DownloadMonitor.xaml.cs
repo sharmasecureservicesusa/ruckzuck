@@ -1,10 +1,10 @@
-﻿using System;
+﻿using RuckZuck.Base;
+using System;
+using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Input;
-using System.Collections.ObjectModel;
-using System.Threading;
-using RuckZuck.Base;
 
 namespace RuckZuck_Tool
 {
@@ -14,6 +14,7 @@ namespace RuckZuck_Tool
     public partial class DownloadMonitor : Window
     {
         public ObservableCollection<DLTask> lDLTasks = new ObservableCollection<DLTask>();
+
         delegate void AnonymousDelegate();
         System.Timers.Timer tDelay;
         public event EventHandler AllDone = delegate { };
@@ -89,7 +90,7 @@ namespace RuckZuck_Tool
                 if (lDLTasks.Count(t => t.Installing) > 0)
                 {
                     bInstalling = true;
-                    tDelay.Interval = 800;
+                    tDelay.Interval = 1000;
                     tDelay.Start();
                     return;
                 }
@@ -101,10 +102,9 @@ namespace RuckZuck_Tool
                         Mutex mRes = null;
                         if (!Mutex.TryOpenExisting(@"RuckZuck", out mRes))
                         {
-                            oDL.SWUpd.Install(false, false).ConfigureAwait(false);
+                            _ = oDL.SWUpd.InstallAsync(false, false);
+                            //return;
                         }
-
-                        return;
                     }
                     catch
                     {
@@ -131,10 +131,9 @@ namespace RuckZuck_Tool
                                 Mutex mRes = null;
                                 if (!Mutex.TryOpenExisting(@"RuckZuck", out mRes))
                                 {
-                                    oDL.SWUpd.Install(false, false).ConfigureAwait(false);
+                                    _ = oDL.SWUpd.InstallAsync(false, false);
+                                    //return;
                                 }
-
-                                return;
                             }
                         }
                         else
@@ -145,10 +144,9 @@ namespace RuckZuck_Tool
                                     Mutex mRes = null;
                                     if (!Mutex.TryOpenExisting(@"RuckZuck", out mRes))
                                     {
-                                        oDL.SWUpd.Install(false, false).ConfigureAwait(false);
+                                        _ = oDL.SWUpd.InstallAsync(false, false);
+                                        //return;
                                     }
-
-                                    return;
                                 }
                         }
                     }
@@ -157,12 +155,17 @@ namespace RuckZuck_Tool
                     }
                 }
 
-                tDelay.Interval = 300;
+                if(lDLTasks.Where(t => (t.PercentDownloaded != 100 && t.AutoInstall) || !t.Installed || (t.Downloading && t.AutoInstall) || t.WaitingForDependency || t.Installing).Count() == 0)
+                {
+                    return;
+                }
+
+                tDelay.Interval = 500;
                 tDelay.Start();
             }
             catch
             {
-                tDelay.Interval = 500;
+                tDelay.Interval = 1000;
                 tDelay.Start();
             }
             finally
@@ -181,7 +184,7 @@ namespace RuckZuck_Tool
                 UILock.TryEnterReadLock(5000);
                 try
                 {
-                    var xRem = lDLTasks.Where(x => x.Installed || x.Error || (x.PercentDownloaded == 100 && x.AutoInstall == false) || (x.Status == "Waiting" && x.DownloadedBytes == 0 && x.Downloading == false) || x.UnInstalled ).ToList();
+                    var xRem = lDLTasks.Where(x => x.Installed || x.Error || (x.PercentDownloaded == 100 && x.AutoInstall == false) || (x.Status == "Waiting" && x.DownloadedBytes == 0 && x.Downloading == false) || x.UnInstalled).ToList();
                     foreach (var o in xRem)
                     {
                         try

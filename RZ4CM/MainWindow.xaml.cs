@@ -23,6 +23,7 @@ using RZUpdate;
 using System.Security.Cryptography;
 using System.Text;
 using RuckZuck.Base;
+using System.Threading.Tasks;
 
 namespace RuckZuck_Tool
 {
@@ -67,7 +68,8 @@ namespace RuckZuck_Tool
             s.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed));
             tabWizard.ItemContainerStyle = s;
 
-            tbSVC.Text = RZRestAPIv2.sURL;
+            tbSVC.Text = Task.Run(() => RZRestAPIv2.sURL).Result;
+
             if (RZRestAPIv2.DisableBroadcast)
             {
                 cbRZCache.IsChecked = false;
@@ -81,15 +83,13 @@ namespace RuckZuck_Tool
 
             if (string.IsNullOrEmpty(RZRestAPIv2.CustomerID))
             {
-                tbCustomerID.IsEnabled = true;
-                RZRestAPIv2.CustomerID = Properties.Settings.Default.CustomerID;
-                btSettingsSave.IsEnabled = true;
+                //tbCustomerID.IsEnabled = true;
+                //RZRestAPIv2.CustomerID = Properties.Settings.Default.CustomerID;
             }
             else
             {
                 tbCustomerID.Text = RZRestAPIv2.CustomerID;
                 tbCustomerID.IsEnabled = false;
-                btSettingsSave.IsEnabled = false;
             }
 
             oInstPanel.onEdit += oInstPanel_onEdit;
@@ -141,7 +141,8 @@ namespace RuckZuck_Tool
             oSCAN.OnInstalledSWAdded += OSCAN_OnInstalledSWAdded;
             oSCAN.bCheckUpdates = true;
 
-            oSCAN.GetSWRepository().ConfigureAwait(false);
+            var ct = new CancellationTokenSource(30000).Token;
+            _ = oSCAN.GetSWRepositoryAsync(ct); //.ConfigureAwait(false);
 
             //oSCAN.tRegCheck.Start();
 
@@ -276,6 +277,7 @@ namespace RuckZuck_Tool
 
                 oSCAN.bCheckUpdates = true;
                 oSCAN.SWScan();
+                //_ = oSCAN.SWScanAsync();
             }
             catch { }
         }
@@ -323,7 +325,7 @@ namespace RuckZuck_Tool
 
         void oInstPanel_onEdit(object sender, EventArgs e)
         {
-            AnonymousDelegate update = delegate ()
+            AnonymousDelegate update = async delegate ()
             {
                 try
                 {
@@ -342,10 +344,13 @@ namespace RuckZuck_Tool
                         SWUpdate oSW = new SWUpdate(oSelectedItem.ProductName, oSelectedItem.ProductVersion, oSelectedItem.Manufacturer, bNoPreReqCheck);
 
                         //get Icon
-                        oSW.SW.Image = RZRestAPIv2.GetIcon(oSW.SW.IconHash);
+                        if (oSW.SW != null)
+                        {
+                            oSW.SW.Image = await RZRestAPIv2.GetIconAsync(oSW.SW.IconHash);
 
-                        oNewPanel.OpenXML(oSW.SW);
-
+                            oNewPanel.OpenXML(oSW.SW);
+                        }
+                        tabNewSWSMI.Tag = tabWizard.SelectedItem;
                         tabWizard.SelectedItem = tabNewSWSMI;
                     }
 
@@ -380,7 +385,7 @@ namespace RuckZuck_Tool
 
         private void OSCAN_OnInstalledSWAdded(object sender, EventArgs e)
         {
-            oSCAN.CheckUpdates(new List<AddSoftware>() { ((AddSoftware)sender) });
+            _ = oSCAN.CheckUpdatesAsync(new List<AddSoftware>() { ((AddSoftware)sender) });
         }
 
         private void btNewSoftware_Click(object sender, RoutedEventArgs e)
@@ -398,7 +403,7 @@ namespace RuckZuck_Tool
                 {
                     try
                     {
-                        oSCAN.GetSWRepository().Wait(2000);
+                        oSCAN.GetSWRepositoryAsync(new CancellationTokenSource(30000).Token).GetAwaiter().GetResult();
                     }
                     catch { }
                 }
@@ -618,7 +623,7 @@ namespace RuckZuck_Tool
                     List<GetSoftware> lServer = new List<GetSoftware>();
                     if (oInstPanel.lvSW.ItemsSource == null)
                     {
-                        lServer = RZRestAPIv2.GetCatalog().OrderBy(t => t.ShortName).ThenByDescending(t => t.ProductVersion).ThenByDescending(t => t.ProductName).ToList();
+                        lServer = (Task.Run(() => RZRestAPIv2.GetCatalogAsync())).Result.OrderBy(t => t.ShortName).ThenByDescending(t => t.ProductVersion).ThenByDescending(t => t.ProductName).ToList();
                     }
                     else
                     {
@@ -626,7 +631,7 @@ namespace RuckZuck_Tool
                     }
 
                     if (lServer == null)
-                        lServer = RZRestAPIv2.GetCatalog().OrderBy(t => t.ShortName).ThenByDescending(t => t.ProductVersion).ThenByDescending(t => t.ProductName).ToList();
+                        lServer = (Task.Run(() => RZRestAPIv2.GetCatalogAsync())).Result.OrderBy(t => t.ShortName).ThenByDescending(t => t.ProductVersion).ThenByDescending(t => t.ProductName).ToList();
 
                     if (Keyboard.Modifiers == ModifierKeys.Shift)
                     {
@@ -738,7 +743,7 @@ namespace RuckZuck_Tool
                 btSettingsSave.IsEnabled = false;
 
                 oSCAN.SoftwareRepository = new List<GetSoftware>();
-                oSCAN.GetSWRepository().ConfigureAwait(false);
+                oSCAN.GetSWRepositoryAsync(new CancellationTokenSource(30000).Token).GetAwaiter().GetResult();
             }
             catch
             {
@@ -758,7 +763,26 @@ namespace RuckZuck_Tool
 
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
-            Application.Current.Shutdown();
+            bool allowclose = true;
+            if (oUpdPanel.dm.lDLTasks.Count(t => t.Downloading || t.Installing) > 0)
+            {
+                if (MessageBox.Show("RuckZuck has some download/installation jobs running, do you really want to quit and kill these jobs ?", "Warning", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.No)
+                    allowclose = false;
+            }
+            if (oInstPanel.dm.lDLTasks.Count(t => t.Downloading || t.Installing) > 0)
+            {
+                if (MessageBox.Show("RuckZuck has some download/installation jobs running, do you really want to quit and kill these jobs ?", "Warning", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.No)
+                    allowclose = false;
+            }
+
+            if (allowclose)
+            {
+                Application.Current.Shutdown();
+            }
+            else
+            {
+                e.Cancel = true;
+            }
         }
 
         private void btUpdExclusion_Click(object sender, RoutedEventArgs e)

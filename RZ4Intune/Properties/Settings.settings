@@ -15,7 +15,7 @@
       <Value Profile="(Default)">True</Value>
     </Setting>
     <Setting Name="RZGetExistingAppsURL" Type="System.String" Scope="Application">
-      <Value Profile="(Default)">https://graph.microsoft.com/beta/deviceAppManagement/mobileApps?$select=id,DisplayName,notes&amp;$filter=startswith(notes,'RZID:')</Value>
+      <Value Profile="(Default)">https://graph.microsoft.com/beta/deviceAppManagement/mobileApps?$select=id,DisplayName,notes&amp;$filter=contains(notes,'ShortName:')</Value>
     </Setting>
     <Setting Name="RZSecurityScope" Type="System.String" Scope="Application">
       <Value Profile="(Default)">DeviceManagementConfiguration.ReadWrite.All;DeviceManagementApps.ReadWrite.All</Value>
@@ -275,7 +275,7 @@ function UploadAzureStorageChunk($sasUri, $id, $body) {
     if ($logHeaders) { WriteHeaders $headers; }
 
     try {
-        $response = Invoke-WebRequest $uri -Method Put -Headers $headers -Body $encodedBody;
+        $response = Invoke-WebRequest $uri -Method Put -Headers $headers -Body $encodedBody -UseBasicParsing;
     }
     catch {
         Write-Host -ForegroundColor Red $request;
@@ -1227,6 +1227,15 @@ $sleep = 30
 # args2 = ExpireTime string
 # args3 = Username
 
+#Fix IE Error
+$keyPath = 'Registry::HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Internet Explorer\Main'
+if (!(Test-Path $keyPath)) { New-Item $keyPath -Force | Out-Null }
+Set-ItemProperty -Path $keyPath -Name "DisableFirstRunCustomize" -Value 1
+
+#The IE parser is not available on current Windows builds, never let Invoke-WebRequest use it.
+#Without this, Invoke-WebRequest prompts with "Security Warning: Script Execution Risk" and the script stalls.
+$PSDefaultParameterValues['Invoke-WebRequest:UseBasicParsing'] = $true
+
 Add-Type -AssemblyName System.Web
 #Check if nuget provider is installed...
 if (-NOT (Get-PackageProvider nuget -ListAvailable -ea SilentlyContinue)) { Install-PackageProvider -Name "Nuget" -Force }
@@ -1238,16 +1247,13 @@ try {
 catch { Install-Module AzureAD -Force -Confirm:$false }
 
 $ShortName = $args[0]
-$global:authToken = @{ "Content-Type" = "application/json"; "Authorization" = "Bearer $($args[1])" ; "ExpiresOn" = [DateTimeOffset]::Parse($args[2]) }
-$Global:User = $args[3]
-#$global:authToken = Get-AuthToken -User $User
 $outFolder = "$env:temp\intunewin"
 if (-NOT (Test-Path $outFolder)) { New-Item -Path $outFolder -ItemType Directory }
 #Remove-Item $sourceFolder -Recurse -Force -ea SilentlyContinue
 #New-Item $sourceFolder -ItemType Directory -Force
 
 $url = Invoke-RestMethod -Uri "https://ruckzuck.tools/rest/v2/geturl"
-$rzSW = Invoke-RestMethod -Uri "$($url)/rest/v2/getsoftwares?shortname=$([System.Web.HttpUtility]::UrlEncode($ShortName))" 
+$rzSW = Invoke-RestMethod -Uri "$($url)/rest/v2/getsoftwares?shortname=$([System.Web.HttpUtility]::UrlEncode($ShortName))&amp;apikey=$((Get-date).Ticks)" 
 
 #rzSW can have multiple InstallTypes
 if ($rzSW.count -gt 1) {
@@ -1256,24 +1262,47 @@ if ($rzSW.count -gt 1) {
 }
 
 $sourceFolder = "$env:temp\$($rzSW.ContentID)"
-$file = $rzSW.ShortName
-$rzSW.Files | ForEach-Object { 
-    #Invoke-WebRequest -Uri $_.URL -OutFile "$($sourceFolder)\$($_.FileName)"
-    $file = $_.FileName
-}
 if (-NOT (Test-Path $sourceFolder)) { New-Item -Path $sourceFolder -ItemType Directory }
-Invoke-WebRequest -Uri $rzSW.iconURL -OutFile "$($sourceFolder)\logo.png"
+
+$rzSW.Files | ForEach-Object {
+    $_.URL &gt; "$($sourceFolder)\$($_.FileName).url"
+}
+
+#IntuneWinAppUtil needs a setup file that exists on disk. A file with an architecture
+#dependent URL resolves to "&lt;skip&gt;" on non matching hardware and is never downloaded,
+#so take the first file that is present instead of the last entry of the list.
+$file = ($rzSW.Files | Where-Object { Test-Path -LiteralPath "$($sourceFolder)\$($_.FileName)" } | Select-Object -First 1).FileName
+if (-NOT $file) { $file = "install.ps1" }
+
+Invoke-WebRequest -Uri $rzSW.iconURL -OutFile "$($sourceFolder)\logo.png" -UseBasicParsing
+$rzSW | ConvertTo-Json &gt; "$($sourceFolder)\package.json"
+
+#README.md
+"# $($rzSW.ShortName)" &gt; "$($sourceFolder)\README.md"
+"$($rzSW.Description)" &gt;&gt; "$($sourceFolder)\README.md"
+"  " &gt;&gt; "$($sourceFolder)\README.md"
+"ProductName: $($rzSW.ProductName)  " &gt;&gt; "$($sourceFolder)\README.md"
+"Manufacturer: $($rzSW.Manufacturer)  " &gt;&gt; "$($sourceFolder)\README.md"
+"Version: $($rzSW.ProductVersion)  " &gt;&gt; "$($sourceFolder)\README.md"
+"URL: $($rzSW.ProductURL)  " &gt;&gt; "$($sourceFolder)\README.md"
+"  " &gt;&gt; "$($sourceFolder)\README.md"
+"Install Command: ``powershell.exe -ExecutionPolicy Bypass .\install.ps1``  "  &gt;&gt; "$($sourceFolder)\README.md"
+"UnInstall Command: ``powershell.exe -ExecutionPolicy Bypass .\uninstall.ps1``  "  &gt;&gt; "$($sourceFolder)\README.md"
+
+$global:authToken = @{ "Content-Type" = "application/json"; "Authorization" = "Bearer $($args[1])" ; "ExpiresOn" = [DateTimeOffset]::Parse($args[2]) }
+$Global:User = $args[3]
+#$global:authToken = Get-AuthToken -User $User
 
 #Download IntuneWinAppUtil
 if (-NOT (Test-Path "$($env:temp)\IntuneWinAppUtil.exe")) {
-    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/microsoft/Microsoft-Win32-Content-Prep-Tool/master/IntuneWinAppUtil.exe" -OutFile "$($env:temp)\IntuneWinAppUtil.exe"
+    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/microsoft/Microsoft-Win32-Content-Prep-Tool/master/IntuneWinAppUtil.exe" -OutFile "$($env:temp)\IntuneWinAppUtil.exe" -UseBasicParsing
 }
 &amp;"$($env:temp)\IntuneWinAppUtil.exe" -c $sourceFolder -s $file -o $outFolder -q
 
 $file = [io.path]::GetFileNameWithoutExtension($file)
 $SourceFile = "$($outFolder)\$($file).intunewin"
 
-$img = [Convert]::ToBase64String((Invoke-WebRequest "$($rzSW.iconURL)&amp;size=128").Content)
+$img = [Convert]::ToBase64String((Invoke-WebRequest "$($rzSW.iconURL)&amp;size=128" -UseBasicParsing).Content)
 #$img = [Convert]::ToBase64String($rzSW.Image)
 
 # Defining Intunewin32 detectionRules
@@ -1302,6 +1331,9 @@ $reqRule = @(@{"@odata.type"    = "#microsoft.graph.win32LobAppPowerShellScriptR
         "detectionType"         = "boolean"
     })
 
+#fix blank manufacturer    
+if (-NOT $rzSW.Manufacturer) { $rzSW.Manufacturer = $rzSW.ShortName }   
+
 # Win32 Application Upload
 Upload-Win32Lob -SourceFile $SourceFile -displayName ($rzSW.ShortName + " " + $rzSW.ProductVersion) -publisher $rzSW.Manufacturer `
     -description $rzSW.Description -detectionRules $DetectionRule -returnCodes $ReturnCodes `
@@ -1312,17 +1344,71 @@ Upload-Win32Lob -SourceFile $SourceFile -displayName ($rzSW.ShortName + " " + $r
     -requirementRules $reqRule `
     -informationURL $rzSW.ProductURL `
     -developer "RuckZuck" `
-    -notes "RZID:$($rzSW.SWId)`nShortName:$($rzSW.ShortName)`nVersion:$($rzSW.ProductVersion)" `
+    -notes "ShortName:$($rzSW.ShortName)`nVersion:$($rzSW.ProductVersion)" `
     -displayVersion "$($rzSW.ProductVersion)"
 
 ####################################################</Value>
     </Setting>
-    <Setting Name="UpdExlusion" Type="System.Collections.Specialized.StringCollection" Scope="User">
-      <Value Profile="(Default)">&lt;?xml version="1.0" encoding="utf-16"?&gt;
-&lt;ArrayOfString xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" /&gt;</Value>
-    </Setting>
     <Setting Name="NoExit" Type="System.Boolean" Scope="Application">
       <Value Profile="(Default)">False</Value>
+    </Setting>
+    <Setting Name="azurepipelines" GenerateDefaultValueInCode="false" Type="System.String" Scope="Application">
+      <Value Profile="(Default)"># Starter pipeline
+# Start with a minimal pipeline that you can customize to build and deploy your code.
+# Add steps that build, run tests, deploy, and more:
+# https://aka.ms/yaml
+
+trigger:
+  batch: true
+  branches:
+    include:
+    - main
+  paths:
+    exclude:
+    - 'README.md'
+    - 'azure-pipelines.yml'
+
+steps:
+
+- task: UseDotNet@2
+  inputs:
+    version: '3.1.200'
+
+- task: PowerShell@2
+  displayName: 'install IntuneAppBuilder'
+  inputs:
+    targetType: 'inline'
+    script: |
+      # Write your PowerShell commands here.
+      dotnet tool install -g IntuneAppBuilder.Console
+    errorActionPreference: 'silentlyContinue'
+    pwsh: true
+
+- task: DownloadPipelineArtifact@2
+  displayName: 'get CreateIntuneWin.ps1'
+  inputs:
+    buildType: 'specific'
+    project: '1297abd2-0587-4693-877b-07c5b2afe546'
+    definition: '5'
+    buildVersionToDownload: 'latest'
+    targetPath: '$(Pipeline.Workspace)'
+
+- task: PowerShell@2
+  displayName: 'create intunewin file'
+  inputs:
+    filePath: '/home/vsts/work/1/CreateIntunewin/CreateIntuneWin.ps1'
+    arguments: '-RepositoryName "$(Build.Repository.Name)"'
+
+- task: PublishPipelineArtifact@1
+  inputs:
+    targetPath: '/home/vsts/work/1/s/$(Build.Repository.Name)/publish'
+    artifact: 'Intune-package'
+    publishLocation: 'pipeline'
+</Value>
+    </Setting>
+    <Setting Name="UpdExlusion" Type="System.Collections.Specialized.StringCollection" Scope="User">
+      <Value Profile="(Default)">&lt;?xml version="1.0" encoding="utf-16"?&gt;
+&lt;ArrayOfString xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" /&gt;</Value>
     </Setting>
   </Settings>
 </SettingsFile>

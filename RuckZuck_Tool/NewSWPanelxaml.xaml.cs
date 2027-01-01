@@ -1,23 +1,24 @@
-﻿using System;
+﻿using RuckZuck.Base;
+using RZUpdate;
+using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using WindowsInstaller;
-using System.Globalization;
-using System.IO;
-using System.Security.Cryptography;
-using System.Runtime.InteropServices;
-using System.Threading;
-using RZUpdate;
-using System.Security.Cryptography.X509Certificates;
-using System.Text.RegularExpressions;
-using System.Web.Script.Serialization;
-using RuckZuck.Base;
 //using System.Drawing;
 
 namespace RuckZuck.Base
@@ -383,6 +384,12 @@ namespace RuckZuck_Tool
                 tbPreReq.Text = "";
             try
             {
+                if (oSoftware.Image == null)
+                {
+
+                    oSoftware.Image = Task.Run(() => RZRestAPIv2.GetIconAsync(oSoftware.IconHash)).Result;
+                }
+
                 imgIcon.Tag = oSoftware.Image;
                 imgIcon.Source = ByteToImage(oSoftware.Image);
             }
@@ -562,7 +569,7 @@ namespace RuckZuck_Tool
                         }
                         catch { }
 
-                        if(tbVersion.Text != sOldVersion)
+                        if (tbVersion.Text != sOldVersion)
                         {
                             tbPSDetection.Text = tbPSDetection.Text.Replace("'" + sOldVersion + "'", "'" + tbVersion.Text + "'");
                             tbPSUnInstall.Text = tbPSUnInstall.Text.Replace("'" + sOldVersion + "'", "'" + tbVersion.Text + "'");
@@ -623,10 +630,10 @@ namespace RuckZuck_Tool
 
                 Console.WriteLine("Downloading...");
 
-                if (oRZSW.SoftwareUpdate.Download().Result)
+                if (oRZSW.SoftwareUpdate.DownloadAsync().GetAwaiter().GetResult())
                 {
                     Console.WriteLine("Installing...");
-                    if (oRZSW.SoftwareUpdate.Install(false, true).Result)
+                    if (oRZSW.SoftwareUpdate.InstallAsync(false, true).GetAwaiter().GetResult())
                     {
                         Console.WriteLine("done.");
                     }
@@ -857,8 +864,8 @@ namespace RuckZuck_Tool
         {
             try
             {
-                List<GetSoftware> oSW = RZRestAPIv2.GetCatalog().Where(t => t.ShortName == tbProductName.Text).ToList();
-                //List<GetSoftware> oSW = RZRestAPI.SWResults(tbProductName.Text).ToList();
+                List<GetSoftware> oSW = Task.Run(() => RZRestAPIv2.GetCatalogAsync()).Result.Where(t => t.ShortName == tbProductName.Text).ToList(); 
+
                 if (oSW.FirstOrDefault() != null)
                 {
                     tbProductURL.Text = oSW.FirstOrDefault().ProductURL;
@@ -912,7 +919,7 @@ namespace RuckZuck_Tool
                 oSoftware.Image = imgIcon.Tag as byte[];
 
             //Convert to JSON
-            JavaScriptSerializer ser = new JavaScriptSerializer();
+            System.Web.Script.Serialization.JavaScriptSerializer ser = new System.Web.Script.Serialization.JavaScriptSerializer();
             string sJson = ser.Serialize(oSoftware);
             File.WriteAllText(sFile, sJson);
         }

@@ -1,13 +1,13 @@
-﻿using System;
+﻿using RuckZuck.Base;
+using RZUpdate;
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Navigation;
-using System.Diagnostics;
-using RZUpdate;
-using System.Threading;
-using RuckZuck.Base;
 
 namespace RuckZuck_Tool
 {
@@ -81,7 +81,8 @@ namespace RuckZuck_Tool
                     {
                         oSW.ProgressDetails += OSW_ProgressDetails;
                         oSW.downloadTask.AutoInstall = true;
-                        oSW.Download(false).ConfigureAwait(false);
+                        //oSW.DownloadAsync(false).ConfigureAwait(false);
+                        _ = oSW.DownloadAsync(false);
                         dm.lDLTasks.Add(oSW.downloadTask);
 
                         if (oSW.SW.PreRequisites != null)
@@ -96,14 +97,14 @@ namespace RuckZuck_Tool
                                     {
                                         oPreReq.ProgressDetails += OSW_ProgressDetails;
                                         oPreReq.downloadTask.AutoInstall = true;
-                                        oPreReq.Download(false).ConfigureAwait(false);
+                                        //oPreReq.DownloadAsync(false).ConfigureAwait(false);
+                                        _ = oPreReq.DownloadAsync(false);
                                         dm.lDLTasks.Add(oPreReq.downloadTask);
                                     }
-
                                 }
                                 catch { }
-
                             }
+                            
                         }
                     }
                     dm.Show();
@@ -112,6 +113,7 @@ namespace RuckZuck_Tool
                 catch { }
 
                 OnSWUpdated(this, new EventArgs());
+                dm.RefreshData();
             }
         }
 
